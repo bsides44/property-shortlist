@@ -1175,7 +1175,21 @@ function select(id, scroll){
   setup('fBuilt', dR.min,  dR.max, 10,   dR.min);   /* default = oldest -> no lower bound */
   var pMax=Math.ceil(pR.max/5000)*5000;              /* on the 5000 step grid from 0, so the top is reachable */
   setup('fPrice', 0,       pMax,   5000, Math.min(750000, pMax));
-  setup('fLand',  0,       lR.max, 10,   0);         /* open: no land prefilter */
+  /* land spans a few hundred m² to ~90 ha, so a linear slider is useless at the low end.
+     The slider moves through stepped values instead: 10 m² steps to 200, 50 to 500,
+     100 to 1000, then 500 / 1000 / 5000 / 10000 ... up to the largest section. */
+  var LAND_TICKS=(function(){
+    var t=[], v=0, bands=[[200,10],[500,50],[1000,100]], top=Math.max(lR.max||0, 1000);
+    bands.forEach(function(b){ while(v<b[0]){ t.push(v); v+=b[1]; } });
+    for(var dec=1000; v<top; dec*=10){
+      while(v<dec*5 && v<top){ t.push(v); v+=dec/2; }
+      while(v<dec*10 && v<top){ t.push(v); v+=dec; }
+    }
+    t.push(v);   /* first value at or above the largest land area */
+    return t;
+  })();
+  function landVal(){ return LAND_TICKS[+document.getElementById('fLand').value]||0; }
+  setup('fLand',  0,       LAND_TICKS.length-1, 1, 0);   /* open: no land prefilter */
   setup('fFloor', 0,       flR.max, 5,   0);         /* open: no floor prefilter */
   setup('fBeds',  1,       bR.max, 1,    1);         /* open: no bedroom prefilter */
   /* a range slider resting at its open end is "no bound" (null), so a property you
@@ -1183,7 +1197,7 @@ function select(id, scroll){
   F.built=null;
   /* price starts filtered (under $750k); land, floor and beds start open;
      a slider still reads as null once moved to its open end */
-  F.land  = +document.getElementById('fLand').value===0 ? null : +document.getElementById('fLand').value;
+  F.land  = landVal()===0 ? null : landVal();
   F.floor = +document.getElementById('fFloor').value===0 ? null : +document.getElementById('fFloor').value;
   F.price = +document.getElementById('fPrice').value===pMax ? null : +document.getElementById('fPrice').value;
   F.beds  = +document.getElementById('fBeds').value===1 ? null : +document.getElementById('fBeds').value;
@@ -1200,7 +1214,7 @@ function select(id, scroll){
   function labels(){
     document.getElementById('vBuilt').textContent = (+document.getElementById('fBuilt').value)+'s';
     document.getElementById('vPrice').textContent = fmt$(+document.getElementById('fPrice').value);
-    document.getElementById('vLand').textContent  = (+document.getElementById('fLand').value)+' m²';
+    document.getElementById('vLand').textContent  = landVal().toLocaleString()+' m²';
     document.getElementById('vFloor').textContent = (+document.getElementById('fFloor').value)+' m²';
     document.getElementById('vBeds').textContent  = (+document.getElementById('fBeds').value)+'+';
     document.getElementById('vSlope').textContent = ordLbl('fSlopeMax', SLOPE_LBL);
@@ -1214,7 +1228,7 @@ function select(id, scroll){
    ['fSlopeMax','slope'],['fLiq','liq'],['fWind','wind'],['fCorr','corr'],['fFault','fault']].forEach(function(m){
     document.getElementById(m[0]).addEventListener('input',function(){
       var v=+this.value;
-      F[m[1]] = (m[2] && v===+this[m[2]]) ? null : v;
+      F[m[1]] = (m[2] && v===+this[m[2]]) ? null : (m[0]==='fLand' ? LAND_TICKS[v] : v);
       labels(); render();
     });
   });
